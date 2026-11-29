@@ -49,7 +49,7 @@ cd "$work"
 
 # The localization parser needs no display and no game data, so it goes first.
 say "the localization file parser"
-${CC:-cc} -I"$here/WinQuake" -Dstricmp=strcasecmp -D_GNU_SOURCE -fcommon -w \
+${CC:-cc} -I"$here/WinQuake" -Dstricmp=strcasecmp -D_GNU_SOURCE -fcommon -std=gnu17 -w \
     -o "$work/loc-test" "$here/tools/loc-test.c" -lz \
     || die "tools/loc-test.c did not build"
 "$work/loc-test" >"$work/loc-test.log" 2>&1 \
