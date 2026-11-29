@@ -5,6 +5,36 @@ top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on the default branch publishes that version, `## [Unreleased]` publishes only
 `edge`.
 
+## [1.22.0] — 2026-11-29
+
+### Fixed
+
+- **Saving crashed on maps with long messages, and from 1.21 so did every
+  level of them.** A save writes each entity's fields as text. id's code put
+  every value through a 256-byte buffer without checking its length, and a
+  re-release map's longer messages (MG3's, for one) ran past the end. The game
+  aborted mid-save and left an empty file. 1.21's autosave runs that code a
+  second into each level, so those maps crashed a few steps in.
+  - Strings are now written whole, and the field, function and type numbers
+    a progs hands the save are checked before they are used.
+  - A save is written to a temporary file and renamed over the old one only
+    once it is complete, so a save that fails leaves the previous one intact.
+  - A load that fails, from a damaged save or one naming a missing map, now
+    takes the loading screen down. Before, the picture froze and the menu
+    stopped answering for a minute, with the game still heard underneath.
+  - The Load menu shows a save it cannot read as `--- DAMAGED SAVE ---`
+    instead of offering it.
+  - A save's description keeps a long level name to the space before the
+    kill count, instead of having the kills written into its middle.
+
+### Changed
+
+- **Single Player → Maps lists the game you are playing.** With a mission
+  pack or a mod chosen under **Options → Game / Mod**, the menu shows that
+  game's own maps, not every map of id1's beneath it. A mod that brings no
+  maps of its own, for new monsters or weapons on id's levels, still lists
+  Quake's, with a line saying so.
+
 ## [1.21.2] — 2026-11-29
 
 ### Fixed

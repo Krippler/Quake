@@ -157,6 +157,7 @@ void	VID_UnlockBuffer (void);
 #define	MAX_SOUNDS		2048		// likewise
 
 #define	SAVEGAME_COMMENT_LENGTH	39
+#define	SAVEGAME_VERSION	5		// the first line of a .sav
 
 #define	MAX_STYLESTRING	64
 

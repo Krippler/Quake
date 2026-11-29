@@ -1520,12 +1520,27 @@ but the boxes of ammunition and health, which id kept as .bsp models beside
 them. Loose files are left out where COM_FindFile would refuse them, as it
 does under the shareware data.
 
+gameonly keeps to the game being played -- com_gamedir and the paks in it --
+so a mod's or mission pack's menu lists its own maps, not id1's beneath them.
+
 Unsorted; returns how many.
 ===========
 */
 #define	MAX_LOOSE_MAPS	1024
 
-int COM_ListMaps (char out[][MAX_QPATH], int max)
+static qboolean COM_InGameDir (searchpath_t *s)
+{
+	int		len = strlen (com_gamedir);
+	char	*f;
+
+	if (!s->pack)
+		return !Q_strcmp (s->filename, com_gamedir);
+	f = s->pack->filename;
+	return !Q_strncmp (f, com_gamedir, len) && f[len] == '/'
+		&& !strchr (f + len + 1, '/');
+}
+
+int COM_ListMaps (char out[][MAX_QPATH], int max, qboolean gameonly)
 {
 	searchpath_t	*s;
 	int				i, j, k, n = 0, loose;
@@ -1535,6 +1550,8 @@ int COM_ListMaps (char out[][MAX_QPATH], int max)
 
 	for (s = com_searchpaths ; s ; s = s->next)
 	{
+		if (gameonly && !COM_InGameDir (s))
+			continue;
 		if (s->pack)
 		{
 			loose = 0;

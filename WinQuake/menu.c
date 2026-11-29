@@ -969,7 +969,14 @@ void M_ScanSaves (void)
 		f = fopen (name, "r");
 		if (!f)
 			continue;
-		fscanf (f, "%i\n", &version);
+	// one the load would refuse is shown, but not offered
+		version = -1;
+		if (fscanf (f, "%i\n", &version) != 1 || version != SAVEGAME_VERSION)
+		{
+			strcpy (m_filenames[i], "--- DAMAGED SAVE ---");
+			fclose (f);
+			continue;
+		}
 		fscanf (f, "%79s\n", name);
 		strncpy (m_filenames[i], name, sizeof(m_filenames[i])-1);
 
@@ -2914,6 +2921,11 @@ void M_Game_Key (int k)
 // Built each time the menu opens, so maps dropped into the game directory
 // while Quake is running are there the next time it is looked at.
 //
+// The maps are the game's being played: a mission pack's or a mod's own, not
+// id1's beneath them on the search path. A mod that brings no maps -- new
+// monsters or weapons for id's levels -- is played on id1's, so then those
+// are listed, and the menu says whose they are.
+//
 
 #define	MAX_MENU_MAPS	1024
 
@@ -2926,19 +2938,20 @@ typedef struct
 	int		group;			// episodes first, then the rest, then deathmatch
 } menumap_t;
 
-enum {mr_skill, mr_heading, mr_map};
+enum {mr_skill, mr_heading, mr_map, mr_note};
 
 typedef struct
 {
 	int		type;
 	int		map;			// mr_map: index into m_maplist
-	char	text[48];		// mr_heading
+	char	text[80];		// mr_heading, mr_note
 } maprow_t;
 
 static menumap_t	*m_maplist;
 static maprow_t		*m_maprows;
 static int			m_nummaps, m_nummaprows;
 static int			m_maps_cursor, m_maps_scroll;
+static qboolean		m_maps_borrowed;	// the game has none; these are id1's
 
 // id's names for its four episodes, where id1 is the game being played
 static char *m_id1episodes[4] =
@@ -3026,7 +3039,10 @@ static void M_BuildMapList (void)
 			Sys_Error ("M_BuildMapList: out of memory");
 	}
 
-	m_nummaps = COM_ListMaps (names, MAX_MENU_MAPS);
+	m_nummaps = COM_ListMaps (names, MAX_MENU_MAPS, true);
+	m_maps_borrowed = !m_nummaps;
+	if (m_maps_borrowed)
+		m_nummaps = COM_ListMaps (names, MAX_MENU_MAPS, false);
 	for (i = 0 ; i < m_nummaps ; i++)
 	{
 		m = &m_maplist[i];
@@ -3049,6 +3065,9 @@ static void M_BuildMapList (void)
 
 	m_nummaprows = 0;
 	M_AddMapRow (mr_skill, 0, NULL);
+	if (m_maps_borrowed && !isid1 && m_nummaps)
+		M_AddMapRow (mr_note, 0, va ("%s has no maps of its own; these are "
+			"Quake's.", M_Game_Title (p ? p + 1 : com_gamedir)));
 	for (i = 0, prev = NULL ; i < m_nummaps ; prev = m, i++)
 	{
 		m = &m_maplist[i];
@@ -3056,7 +3075,8 @@ static void M_BuildMapList (void)
 			&& (m->episode != prev->episode
 				|| Q_strcmp (m->prefix, prev->prefix))))
 		{
-			if (m->group == 0 && isid1 && !Q_strcmp (m->prefix, "e")
+			if (m->group == 0 && (isid1 || m_maps_borrowed)
+				&& !Q_strcmp (m->prefix, "e")
 				&& m->episode >= 1 && m->episode <= 4)
 				M_AddMapRow (mr_heading, 0, va ("Episode %d: %s", m->episode,
 					m_id1episodes[m->episode - 1]));
@@ -3071,7 +3091,7 @@ static void M_BuildMapList (void)
 		M_AddMapRow (mr_map, i, NULL);
 	}
 
-	if (m_maps_cursor >= m_nummaprows || m_maprows[m_maps_cursor].type == mr_heading)
+	if (m_maps_cursor >= m_nummaprows || m_maprows[m_maps_cursor].type != mr_map)
 		m_maps_cursor = 0;
 }
 
@@ -3109,7 +3129,7 @@ void M_Maps_Draw (void)
 	maprow_t	*r;
 	menumap_t	*m;
 	int			i, y, top, total, view, right, x, chars;
-	char		title[64];
+	char		title[80];
 
 	M_DrawFrame ("gfx/ttl_sgl.lmp");
 
@@ -3154,6 +3174,15 @@ void M_Maps_Draw (void)
 		case mr_skill:
 			M_BoxText (MB_LABEL_X, y, "Skill", NULL);
 			M_BoxTextRight (right, y, M_SkillName (), m_tint_orange);
+			break;
+
+		case mr_note:
+			chars = (right - MB_LABEL_X) / 8;
+			Q_strncpy (title, r->text, sizeof(title) - 1);
+			title[sizeof(title) - 1] = 0;
+			if (chars > 0 && chars < (int)strlen (title))
+				title[chars] = 0;
+			M_BoxText (MB_LABEL_X, y, title, m_tint_dim);
 			break;
 
 		case mr_heading:
@@ -3215,7 +3244,8 @@ static void M_Maps_Move (int dir, int count, qboolean wrap)
 				}
 				j = j < 0 ? m_nummaprows - 1 : 0;
 			}
-		} while (m_maprows[j].type == mr_heading);
+		} while (m_maprows[j].type == mr_heading
+				 || m_maprows[j].type == mr_note);
 		i = j;
 	}
 	m_maps_cursor = i;
