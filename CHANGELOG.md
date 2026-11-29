@@ -5,6 +5,14 @@ top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on the default branch publishes that version, `## [Unreleased]` publishes only
 `edge`.
 
+## [Unreleased]
+
+### Fixed
+
+- **The smoke test builds on GCC 15 too.** 1.21.1 fixed the engine's build;
+  the smoke test also compiles the localization parser's test on its own,
+  without the Makefile, and that compile needed `-std=gnu17` as well.
+
 ## [1.21.1] — 2026-11-29
 
 ### Fixed

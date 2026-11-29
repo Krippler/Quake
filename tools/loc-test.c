@@ -3,7 +3,7 @@
  *
  * Built and run by smoke-test.sh:
  *
- *     cc -IWinQuake -o loc-test tools/loc-test.c -lz && ./loc-test
+ *     cc -std=gnu17 -IWinQuake -o loc-test tools/loc-test.c -lz && ./loc-test
  *
  * It includes localize.c whole so it can reach the parser, which is static,
  * and stands in for the few engine functions the file calls. Each line of the
