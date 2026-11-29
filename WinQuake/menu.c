@@ -969,7 +969,14 @@ void M_ScanSaves (void)
 		f = fopen (name, "r");
 		if (!f)
 			continue;
-		fscanf (f, "%i\n", &version);
+	// one the load would refuse is shown, but not offered
+		version = -1;
+		if (fscanf (f, "%i\n", &version) != 1 || version != SAVEGAME_VERSION)
+		{
+			strcpy (m_filenames[i], "--- DAMAGED SAVE ---");
+			fclose (f);
+			continue;
+		}
 		fscanf (f, "%79s\n", name);
 		strncpy (m_filenames[i], name, sizeof(m_filenames[i])-1);
 

@@ -294,33 +294,41 @@ char *PR_ValueString (etype_t type, eval_t *val)
 	switch (type)
 	{
 	case ev_string:
-		sprintf (line, "%s", pr_strings + val->string);
+		snprintf (line, sizeof(line), "%s", pr_strings + val->string);
 		break;
 	case ev_entity:	
-		sprintf (line, "entity %i", NUM_FOR_EDICT(PROG_TO_EDICT(val->edict)) );
+		snprintf (line, sizeof(line), "entity %i", NUM_FOR_EDICT(PROG_TO_EDICT(val->edict)) );
 		break;
 	case ev_function:
+		if (val->function < 0 || val->function >= progs->numfunctions)
+		{
+			snprintf (line, sizeof(line), "bad function %i", val->function);
+			break;
+		}
 		f = pr_functions + val->function;
-		sprintf (line, "%s()", pr_strings + f->s_name);
+		snprintf (line, sizeof(line), "%s()", pr_strings + f->s_name);
 		break;
 	case ev_field:
 		def = ED_FieldAtOfs ( val->_int );
-		sprintf (line, ".%s", pr_strings + def->s_name);
+		if (def)
+			snprintf (line, sizeof(line), ".%s", pr_strings + def->s_name);
+		else
+			snprintf (line, sizeof(line), "bad field %i", val->_int);
 		break;
 	case ev_void:
-		sprintf (line, "void");
+		snprintf (line, sizeof(line), "void");
 		break;
 	case ev_float:
-		sprintf (line, "%5.1f", val->_float);
+		snprintf (line, sizeof(line), "%5.1f", val->_float);
 		break;
 	case ev_vector:
-		sprintf (line, "'%5.1f %5.1f %5.1f'", val->vector[0], val->vector[1], val->vector[2]);
+		snprintf (line, sizeof(line), "'%5.1f %5.1f %5.1f'", val->vector[0], val->vector[1], val->vector[2]);
 		break;
 	case ev_pointer:
-		sprintf (line, "pointer");
+		snprintf (line, sizeof(line), "pointer");
 		break;
 	default:
-		sprintf (line, "bad type %i", type);
+		snprintf (line, sizeof(line), "bad type %i", type);
 		break;
 	}
 	
@@ -346,30 +354,37 @@ char *PR_UglyValueString (etype_t type, eval_t *val)
 	switch (type)
 	{
 	case ev_string:
-		sprintf (line, "%s", pr_strings + val->string);
+	// ED_Write and ED_WriteGlobals write strings themselves, whole; this is
+	// for everything else, and cuts a long one short rather than run over
+		snprintf (line, sizeof(line), "%s", pr_strings + val->string);
 		break;
 	case ev_entity:	
-		sprintf (line, "%i", NUM_FOR_EDICT(PROG_TO_EDICT(val->edict)));
+		snprintf (line, sizeof(line), "%i", NUM_FOR_EDICT(PROG_TO_EDICT(val->edict)));
 		break;
 	case ev_function:
+		if (val->function < 0 || val->function >= progs->numfunctions)
+		{
+			line[0] = 0;
+			break;
+		}
 		f = pr_functions + val->function;
-		sprintf (line, "%s", pr_strings + f->s_name);
+		snprintf (line, sizeof(line), "%s", pr_strings + f->s_name);
 		break;
 	case ev_field:
 		def = ED_FieldAtOfs ( val->_int );
-		sprintf (line, "%s", pr_strings + def->s_name);
+		snprintf (line, sizeof(line), "%s", def ? pr_strings + def->s_name : "");
 		break;
 	case ev_void:
-		sprintf (line, "void");
+		snprintf (line, sizeof(line), "void");
 		break;
 	case ev_float:
-		sprintf (line, "%f", val->_float);
+		snprintf (line, sizeof(line), "%f", val->_float);
 		break;
 	case ev_vector:
-		sprintf (line, "%f %f %f", val->vector[0], val->vector[1], val->vector[2]);
+		snprintf (line, sizeof(line), "%f %f %f", val->vector[0], val->vector[1], val->vector[2]);
 		break;
 	default:
-		sprintf (line, "bad type %i", type);
+		snprintf (line, sizeof(line), "bad type %i", type);
 		break;
 	}
 	
@@ -395,17 +410,18 @@ char *PR_GlobalString (int ofs)
 	val = (void *)&pr_globals[ofs];
 	def = ED_GlobalAtOfs(ofs);
 	if (!def)
-		sprintf (line,"%i(???)", ofs);
+		snprintf (line, sizeof(line), "%i(???)", ofs);
 	else
 	{
 		s = PR_ValueString (def->type, val);
-		sprintf (line,"%i(%s)%s", ofs, pr_strings + def->s_name, s);
+		snprintf (line, sizeof(line), "%i(%s)%s", ofs, pr_strings + def->s_name, s);
 	}
 	
 	i = strlen(line);
 	for ( ; i<20 ; i++)
 		strcat (line," ");
-	strcat (line," ");
+	if (i < (int)sizeof(line) - 1)
+		strcat (line," ");
 		
 	return line;
 }
@@ -418,14 +434,15 @@ char *PR_GlobalStringNoContents (int ofs)
 	
 	def = ED_GlobalAtOfs(ofs);
 	if (!def)
-		sprintf (line,"%i(???)", ofs);
+		snprintf (line, sizeof(line), "%i(???)", ofs);
 	else
-		sprintf (line,"%i(%s)", ofs, pr_strings + def->s_name);
+		snprintf (line, sizeof(line), "%i(%s)", ofs, pr_strings + def->s_name);
 	
 	i = strlen(line);
 	for ( ; i<20 ; i++)
 		strcat (line," ");
-	strcat (line," ");
+	if (i < (int)sizeof(line) - 1)
+		strcat (line," ");
 		
 	return line;
 }
@@ -458,13 +475,15 @@ void ED_Print (edict_t *ed)
 	{
 		d = &pr_fielddefs[i];
 		name = pr_strings + d->s_name;
-		if (name[strlen(name)-2] == '_')
+		if (strlen(name) > 2 && name[strlen(name)-2] == '_')
 			continue;	// skip _x, _y, _z vars
 			
 		v = (int *)((char *)&ed->v + d->ofs*4);
 
 	// if the value is still all 0, skip the field
 		type = d->type & ~DEF_SAVEGLOBAL;
+		if (type < 0 || type >= (int)(sizeof(type_size) / sizeof(type_size[0])))
+			continue;
 		
 		for (j=0 ; j<type_size[type] ; j++)
 			if (v[j])
@@ -488,6 +507,25 @@ ED_Write
 For savegames
 =============
 */
+/*
+=============
+ED_WriteValue
+
+One value of a savegame, quoted. A string is written as it is, however long:
+id's went through PR_UglyValueString's 256-byte line with sprintf, which was
+fine for id's maps and ran straight over the end on a re-release map's longer
+messages -- the save, and from 1.21 the autosave a second into every level,
+crashed writing it and left an empty file.
+=============
+*/
+static void ED_WriteValue (FILE *f, int type, eval_t *val)
+{
+	if ((type & ~DEF_SAVEGLOBAL) == ev_string)
+		fprintf (f, "\"%s\"\n", pr_strings + val->string);
+	else
+		fprintf (f, "\"%s\"\n", PR_UglyValueString (type, val));
+}
+
 void ED_Write (FILE *f, edict_t *ed)
 {
 	ddef_t	*d;
@@ -508,13 +546,17 @@ void ED_Write (FILE *f, edict_t *ed)
 	{
 		d = &pr_fielddefs[i];
 		name = pr_strings + d->s_name;
-		if (name[strlen(name)-2] == '_')
+		if (strlen(name) > 2 && name[strlen(name)-2] == '_')
 			continue;	// skip _x, _y, _z vars
 			
 		v = (int *)((char *)&ed->v + d->ofs*4);
 
-	// if the value is still all 0, skip the field
+	// a type id's compiler never made has no size here to read it by
 		type = d->type & ~DEF_SAVEGLOBAL;
+		if (type < 0 || type >= (int)(sizeof(type_size) / sizeof(type_size[0])))
+			continue;
+
+	// if the value is still all 0, skip the field
 		for (j=0 ; j<type_size[type] ; j++)
 			if (v[j])
 				break;
@@ -522,7 +564,7 @@ void ED_Write (FILE *f, edict_t *ed)
 			continue;
 	
 		fprintf (f,"\"%s\" ",name);
-		fprintf (f,"\"%s\"\n", PR_UglyValueString(d->type, (eval_t *)v));		
+		ED_WriteValue (f, d->type, (eval_t *)v);
 	}
 
 	fprintf (f, "}\n");
@@ -642,7 +684,7 @@ void ED_WriteGlobals (FILE *f)
 
 		name = pr_strings + def->s_name;		
 		fprintf (f,"\"%s\" ", name);
-		fprintf (f,"\"%s\"\n", PR_UglyValueString(type, (eval_t *)&pr_globals[def->ofs]));		
+		ED_WriteValue (f, type, (eval_t *)&pr_globals[def->ofs]);
 	}
 	fprintf (f,"}\n");
 }

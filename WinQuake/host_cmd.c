@@ -430,7 +430,6 @@ LOAD / SAVE GAME
 ===============================================================================
 */
 
-#define	SAVEGAME_VERSION	5
 
 /*
 ===============
@@ -446,7 +445,10 @@ void Host_SavegameComment (char *text)
 
 	for (i=0 ; i<SAVEGAME_COMMENT_LENGTH ; i++)
 		text[i] = ' ';
-	memcpy (text, cl.levelname, strlen(cl.levelname));
+// the name in the 21 columns before the kills, so that a re-release level's
+// longer one is cut short rather than written through by them
+	i = strlen (cl.levelname);
+	memcpy (text, cl.levelname, i > 21 ? 21 : i);
 	sprintf (kills,"kills:%3i/%3i", cl.stats[STAT_MONSTERS], cl.stats[STAT_TOTALMONSTERS]);
 	memcpy (text+22, kills, strlen(kills));
 // convert space to _ to make stdio happy
@@ -466,7 +468,7 @@ static qboolean Host_WriteSavegame (char *name);
 
 void Host_Savegame_f (void)
 {
-	char	name[256];
+	char	name[MAX_OSPATH];
 	int		i;
 
 	if (cmd_source != src_command)
@@ -511,7 +513,7 @@ void Host_Savegame_f (void)
 		}
 	}
 
-	sprintf (name, "%s/%s", com_gamedir, Cmd_Argv(1));
+	snprintf (name, sizeof(name) - 4, "%s/%s", com_gamedir, Cmd_Argv(1));
 	COM_DefaultExtension (name, ".sav");
 	
 	Con_Printf ("Saving game to %s...\n", name);
@@ -532,11 +534,18 @@ static qboolean Host_WriteSavegame (char *name)
 	FILE	*f;
 	int		i;
 	char	comment[SAVEGAME_COMMENT_LENGTH+1];
+	char	tmp[MAX_OSPATH + 8];
 
-	f = fopen (name, "w");
+//
+// Written beside the save and renamed over it at the end, so that a save that
+// does not finish -- a crash, a full disk -- leaves the last good one where it
+// was, rather than an empty file the load menu offers and cannot load.
+//
+	snprintf (tmp, sizeof(tmp), "%s.tmp", name);
+	f = fopen (tmp, "w");
 	if (!f)
 	{
-		Con_Printf ("ERROR: couldn't open %s.\n", name);
+		Con_Printf ("ERROR: couldn't open %s.\n", tmp);
 		return false;
 	}
 	
@@ -566,7 +575,18 @@ static qboolean Host_WriteSavegame (char *name)
 		ED_Write (f, EDICT_NUM(i));
 		fflush (f);
 	}
-	fclose (f);
+	if (ferror (f) | fclose (f))
+	{
+		remove (tmp);
+		Con_Printf ("ERROR: couldn't write %s.\n", name);
+		return false;
+	}
+	if (rename (tmp, name))
+	{
+		remove (tmp);
+		Con_Printf ("ERROR: couldn't replace %s.\n", name);
+		return false;
+	}
 	return true;
 }
 
@@ -656,26 +676,38 @@ void Host_Loadgame_f (void)
 
 	cls.demonum = -1;		// stop demo loop in case this fails
 
-	sprintf (name, "%s/%s", com_gamedir, Cmd_Argv(1));
+	snprintf (name, sizeof(name) - 4, "%s/%s", com_gamedir, Cmd_Argv(1));
 	COM_DefaultExtension (name, ".sav");
 	
 // we can't call SCR_BeginLoadingPlaque, because too much stack space has
 // been used.  The menu calls it before stuffing loadgame command
 //	SCR_BeginLoadingPlaque ();
 
+//
+// A load that fails before the map starts must take the plaque down itself:
+// the menu put it up, and nothing else will until scr_disabled_time runs out a
+// minute later, with the screen frozen and the menu dead meanwhile.
+//
 	Con_Printf ("Loading game from %s...\n", name);
 	f = fopen (name, "r");
 	if (!f)
 	{
 		Con_Printf ("ERROR: couldn't open.\n");
+		SCR_EndLoadingPlaque ();
 		return;
 	}
 
-	fscanf (f, "%i\n", &version);
-	if (version != SAVEGAME_VERSION)
+	version = -1;
+	if (fscanf (f, "%i\n", &version) != 1 || version != SAVEGAME_VERSION)
 	{
 		fclose (f);
-		Con_Printf ("Savegame is version %i, not %i\n", version, SAVEGAME_VERSION);
+		if (version == -1)
+			Con_Printf ("%s is empty or damaged; it is not a saved game.\n",
+						name);
+		else
+			Con_Printf ("Savegame is version %i, not %i\n", version,
+						SAVEGAME_VERSION);
+		SCR_EndLoadingPlaque ();
 		return;
 	}
 	fscanf (f, "%s\n", str);
@@ -692,7 +724,7 @@ void Host_Loadgame_f (void)
 	Cvar_SetValue ("teamplay", 0);
 #endif
 
-	fscanf (f, "%s\n",mapname);
+	fscanf (f, "%63s\n", mapname);		// MAX_QPATH
 	fscanf (f, "%f\n",&time);
 
 	CL_Disconnect_f ();
@@ -704,7 +736,9 @@ void Host_Loadgame_f (void)
 #endif
 	if (!sv.active)
 	{
+		fclose (f);
 		Con_Printf ("Couldn't load map\n");
+		SCR_EndLoadingPlaque ();
 		return;
 	}
 	sv.paused = true;		// pause until all clients connect
@@ -869,7 +903,7 @@ int LoadGamestate(char *level, char *startspot)
 	fscanf (f, "%f\n", &sk);
 	Cvar_SetValue ("skill", sk);
 
-	fscanf (f, "%s\n",mapname);
+	fscanf (f, "%63s\n", mapname);		// MAX_QPATH
 	fscanf (f, "%f\n",&time);
 
 	SV_SpawnServer (mapname, startspot);
