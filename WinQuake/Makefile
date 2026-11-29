@@ -24,8 +24,10 @@ STRIP   ?= strip
 # integer pointers to get at their exponents -- see r_main.c and d_polyse.c --
 # which gcc 3 and later are entitled to assume never happens.
 # -fwrapv likewise: the fixed-point maths overflows deliberately in places.
+# gnu17: id's qboolean is an enum of false and true, which C23 makes keywords,
+# and GCC 15 defaults to C23
 BASE_CFLAGS = -Dstricmp=strcasecmp -DX11 -D_GNU_SOURCE \
-              -fno-strict-aliasing -fwrapv -fcommon
+              -fno-strict-aliasing -fwrapv -fcommon -std=gnu17
 
 # Warnings the 1996 sources trip over constantly and that say nothing about
 # whether the port works. Everything else is left on and has been dealt with.

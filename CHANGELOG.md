@@ -5,6 +5,16 @@ top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on the default branch publishes that version, `## [Unreleased]` publishes only
 `edge`.
 
+## [1.21.1] — 2026-11-29
+
+### Fixed
+
+- **The engine builds with GCC 15 again.** GCC 15 compiles C23 by default, and
+  C23 makes `true` and `false` keywords, which id's `qboolean` declares as an
+  enum. The Makefile now asks for `-std=gnu17`, which every GCC since 8 has.
+  GitHub's runners moved to GCC 15, and the smoke test stopped building
+  there. The release builds use an older compiler and were not affected.
+
 ## [1.21.0] — 2026-11-29
 
 ### Added
