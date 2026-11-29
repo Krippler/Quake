@@ -111,8 +111,8 @@ It is not a modern source port. There is no OpenGL, no higher-precision
 lightmaps, and nothing about the look of the game has been modernised. What it
 reads has been widened only as far as the 2021 re-release's maps need: BSP2,
 FitzQuake's protocol 666 for maps with more than 256 models or sounds, bigger
-frame and entity limits, fence textures, fog, and the re-release's QuakeC and
-message text. If you want a modern renderer, use QuakeSpasm or Ironwail; they
+frame and entity limits, fence textures, fog, skyboxes, see-through water, and
+the re-release's QuakeC and message text. If you want a modern renderer, use QuakeSpasm or Ironwail; they
 are excellent and this is not trying to be them.
 
 **There is no switch between the software renderer and OpenGL, and there cannot

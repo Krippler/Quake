@@ -462,12 +462,12 @@ void Host_SavegameComment (char *text)
 Host_Savegame_f
 ===============
 */
+static qboolean Host_WriteSavegame (char *name);
+
 void Host_Savegame_f (void)
 {
 	char	name[256];
-	FILE	*f;
 	int		i;
-	char	comment[SAVEGAME_COMMENT_LENGTH+1];
 
 	if (cmd_source != src_command)
 		return;
@@ -515,11 +515,29 @@ void Host_Savegame_f (void)
 	COM_DefaultExtension (name, ".sav");
 	
 	Con_Printf ("Saving game to %s...\n", name);
+	if (Host_WriteSavegame (name))
+		Con_Printf ("done.\n");
+}
+
+/*
+===============
+Host_WriteSavegame
+
+The save itself, for "save" and for the autosave. False if the file could not
+be written, which has been said.
+===============
+*/
+static qboolean Host_WriteSavegame (char *name)
+{
+	FILE	*f;
+	int		i;
+	char	comment[SAVEGAME_COMMENT_LENGTH+1];
+
 	f = fopen (name, "w");
 	if (!f)
 	{
-		Con_Printf ("ERROR: couldn't open.\n");
-		return;
+		Con_Printf ("ERROR: couldn't open %s.\n", name);
+		return false;
 	}
 	
 	fprintf (f, "%i\n", SAVEGAME_VERSION);
@@ -549,7 +567,63 @@ void Host_Savegame_f (void)
 		fflush (f);
 	}
 	fclose (f);
-	Con_Printf ("done.\n");
+	return true;
+}
+
+/*
+===============
+Host_CheckAutosave
+
+A save at the start of every level, as the re-release makes, so that dying
+far into a level you never saved in costs that level and not the episode. It
+is auto.sav, the last row of the Load menu.
+
+SV_SpawnServer asks for one; loading a save takes the request back, since
+that is not the start of anything. It is made a second of game time after the
+player is in -- the level's first thinks have run by then, items have dropped
+to the floor -- and only in a single-player game, with the player alive and no
+intermission showing. sv_autosave 0 turns it off.
+===============
+*/
+cvar_t		sv_autosave = {"sv_autosave", "1", true};
+qboolean	host_autosavepending;
+static double	host_autosavetime;
+
+void Host_CheckAutosave (void)
+{
+	char	name[MAX_OSPATH];
+
+	if (!host_autosavepending)
+		return;
+	if (!sv.active || svs.maxclients != 1 || !sv_autosave.value
+		|| cls.demoplayback)
+	{
+		host_autosavepending = false;
+		return;
+	}
+	if (!svs.clients->active || !svs.clients->spawned
+		|| cls.signon != SIGNONS || cl.intermission)
+	{
+		host_autosavetime = 0;
+		return;
+	}
+	if (!host_autosavetime)
+	{
+		host_autosavetime = sv.time + 1.0;
+		return;
+	}
+	if (sv.time < host_autosavetime)
+		return;
+
+	host_autosavepending = false;
+	host_autosavetime = 0;
+
+	if (svs.clients->edict->v.health <= 0)
+		return;
+
+	snprintf (name, sizeof(name), "%s/auto.sav", com_gamedir);
+	if (Host_WriteSavegame (name))
+		Con_Printf ("Autosaved.\n");
 }
 
 
@@ -635,6 +709,7 @@ void Host_Loadgame_f (void)
 	}
 	sv.paused = true;		// pause until all clients connect
 	sv.loadgame = true;
+	host_autosavepending = false;	// a save loaded is not a level started
 
 // load the light styles
 
@@ -1881,6 +1956,7 @@ Host_InitCommands
 */
 void Host_InitCommands (void)
 {
+	Cvar_RegisterVariable (&sv_autosave);
 	Cmd_AddCommand ("status", Host_Status_f);
 	Cmd_AddCommand ("quit", Host_Quit_f);
 	Cmd_AddCommand ("god", Host_God_f);

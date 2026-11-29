@@ -1512,6 +1512,176 @@ int COM_FOpenFile (char *filename, FILE **file)
 
 /*
 ===========
+COM_ListMaps
+
+Every map that "map" could load, for the map menu: maps/NAME.bsp in any pak or
+game directory on the search path, each name once. The b_ files are not maps
+but the boxes of ammunition and health, which id kept as .bsp models beside
+them. Loose files are left out where COM_FindFile would refuse them, as it
+does under the shareware data.
+
+Unsorted; returns how many.
+===========
+*/
+#define	MAX_LOOSE_MAPS	1024
+
+int COM_ListMaps (char out[][MAX_QPATH], int max)
+{
+	searchpath_t	*s;
+	int				i, j, k, n = 0, loose;
+	char			name[MAX_QPATH];
+	char			*p;
+	static char		found[MAX_LOOSE_MAPS][MAX_QPATH];
+
+	for (s = com_searchpaths ; s ; s = s->next)
+	{
+		if (s->pack)
+		{
+			loose = 0;
+			for (i=0 ; i<s->pack->numfiles ; i++)
+			{
+				p = s->pack->files[i].name;
+				if (Q_strncasecmp (p, "maps/", 5))
+					continue;
+				p += 5;
+				k = strlen (p);
+				if (k <= 4 || k - 4 >= MAX_QPATH || strchr (p, '/')
+					|| Q_strcasecmp (p + k - 4, ".bsp"))
+					continue;
+				memcpy (found[loose], p, k - 4);
+				found[loose][k - 4] = 0;
+				if (++loose == MAX_LOOSE_MAPS)
+					break;
+			}
+		}
+		else
+		{
+			if (!static_registered)
+				continue;
+			snprintf (name, sizeof(name), "%s/maps", s->filename);
+			loose = Sys_ListFiles (name, ".bsp", found, MAX_LOOSE_MAPS);
+		}
+
+		for (i=0 ; i<loose && n < max ; i++)
+		{
+			for (p = found[i] ; *p ; p++)
+				if (*p >= 'A' && *p <= 'Z')
+					*p += 'a' - 'A';
+			if (!Q_strncmp (found[i], "b_", 2))
+				continue;
+			for (j=0 ; j<n ; j++)
+				if (!Q_strcmp (out[j], found[i]))
+					break;
+			if (j == n)
+				strcpy (out[n++], found[i]);
+		}
+	}
+
+	return n;
+}
+
+/*
+===========
+COM_MapTitle
+
+A map's name as it gives it: worldspawn's "message", read from the start of
+its entity lump without loading the map. "" if it has none.
+===========
+*/
+void COM_MapTitle (char *map, char *out, int outsize)
+{
+	FILE	*f;
+	int		len, start, ofs, size, version, i;
+	int		lumps[2];
+	char	path[MAX_QPATH + 16];
+	char	key[64];
+	char	*buf, *data, *src, *dst;
+
+	out[0] = 0;
+	snprintf (path, sizeof(path), "maps/%s.bsp", map);
+	len = COM_FOpenFile (path, &f);
+	if (!f)
+		return;
+	start = ftell (f);
+
+	if (len < 12 || fread (&version, 4, 1, f) != 1
+		|| fread (lumps, 4, 2, f) != 2)
+	{
+		fclose (f);
+		return;
+	}
+	ofs = LittleLong (lumps[0]);
+	size = LittleLong (lumps[1]);
+	if (ofs < 0 || size <= 0 || ofs >= len)
+	{
+		fclose (f);
+		return;
+	}
+	if (size > len - ofs)
+		size = len - ofs;
+	if (size > 16384)		// worldspawn comes first, and is never this long
+		size = 16384;
+
+	buf = malloc (size + 1);
+	if (!buf)
+	{
+		fclose (f);
+		return;
+	}
+	fseek (f, start + ofs, SEEK_SET);
+	size = fread (buf, 1, size, f);
+	fclose (f);
+	buf[size] = 0;
+
+	data = COM_Parse (buf);
+	if (data && com_token[0] == '{')
+	{
+		while ((data = COM_Parse (data)) != NULL && com_token[0] != '}')
+		{
+			Q_strncpy (key, com_token, sizeof(key) - 1);
+			key[sizeof(key) - 1] = 0;
+			if ((data = COM_Parse (data)) == NULL)
+				break;
+			if (Q_strcasecmp (key, "message"))
+				continue;
+
+		// one line: the map's own line breaks, "\n" as the entity text has
+		// them, become spaces, and runs of spaces one
+			src = com_token;
+			if (*src == '$')		// the re-release's, in its own language
+				src = (char *)LOC_GetString (src);
+			dst = out;
+			for (i = 0 ; *src && i < outsize - 1 ; src++)
+			{
+				char	c = *src;
+
+				if (c == '\\' && src[1] == 'n')
+				{
+					c = ' ';
+					src++;
+				}
+				if (c == '\n' || c == '\r' || c == '\t')
+					c = ' ';
+				if (c == ' ' && (i == 0 || dst[-1] == ' '))
+					continue;
+				*dst++ = c;
+				i++;
+			}
+			while (i > 0 && dst[-1] == ' ')
+			{
+				dst--;
+				i--;
+			}
+			*dst = 0;
+			break;
+		}
+	}
+
+	free (buf);
+}
+
+/*
+===========
 COM_ForEachFile
 
 Every copy of a file on the search path, in search order, where COM_FindFile

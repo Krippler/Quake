@@ -147,6 +147,7 @@ void R_RemoveEfrags (entity_t *ent);
 extern qboolean r_reportedefrags;
 
 void R_NewMap (void);
+void R_LoadSkybox (const char *name);	// r_skybox.c; "" for none
 
 
 void R_ParseParticleEffect (void);

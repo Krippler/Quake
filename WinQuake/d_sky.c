@@ -69,6 +69,12 @@ void D_DrawSkyScans8 (espan_t *pspan)
 	fixed16_t		s, t, snext, tnext, sstep, tstep;
 	int				spancountminus1;
 
+	if (r_skybox)
+	{
+		D_DrawSkyboxScans8 (pspan);
+		return;
+	}
+
 	sstep = 0;	// keep compiler happy
 	tstep = 0;	// ditto
 

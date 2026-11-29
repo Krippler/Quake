@@ -128,12 +128,26 @@ entities always are, or r_blendinvisible to not draw it at all.
 */
 byte *R_BlendMap (int alpha)
 {
+	if (alpha == ENTALPHA_DEFAULT)
+		return NULL;
+	return R_BlendMapAlpha (ENTALPHA_DECODE(alpha));
+}
+
+/*
+================
+R_BlendMapAlpha
+
+The same for an alpha from 0 to 1, for liquids (r_water.c).
+================
+*/
+byte *R_BlendMapAlpha (float alpha)
+{
 	int		level;
 
-	if (alpha == ENTALPHA_DEFAULT || !host_basepal)
+	if (!host_basepal)
 		return NULL;
 
-	level = (int)(ENTALPHA_DECODE(alpha) * ALPHA_LEVELS + 0.5);
+	level = (int)(alpha * ALPHA_LEVELS + 0.5);
 	if (level >= ALPHA_LEVELS)
 		return NULL;
 	if (level <= 0)

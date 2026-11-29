@@ -5,6 +5,37 @@ top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on the default branch publishes that version, `## [Unreleased]` publishes only
 `edge`.
 
+## [Unreleased]
+
+### Added
+
+- **Skyboxes.** A map that names one on worldspawn (`sky`, `skyname` or
+  `skybox`) gets it, from the six images in `gfx/env`, as TGA or PCX. Until now
+  the engine said it couldn't and drew the map's sky texture. `sky NAME` puts
+  one up from the console and `sky none` takes it down. The faces are laid out
+  as the GL engines lay them out, and are checked pixel for pixel against that
+  layout.
+- **See-through water, slime, lava and teleporters**, on maps compiled for it,
+  as the re-release's are. **Options → Display → Water Opacity** sets how
+  solid they look; it is `r_wateralpha`, 0.6 by default, and 1 is id's solid
+  water. `r_slimealpha`, `r_lavaalpha` and `r_telealpha` set their own or, at
+  0, follow water. A map's own `wateralpha`, `slimealpha`, `lavaalpha` and
+  `telealpha` win over all of them.
+  - Whether a map can show what is under its water is in its vis data. A map
+    compiled the ordinary way (id's originals) doesn't draw the far side of a
+    liquid, so its liquids stay solid. The console says so once, per kind of
+    liquid.
+  - Underwater, the surface is see-through from below too.
+  - A liquid on a moving brush model is always see-through, since what is
+    behind a model is always drawn.
+- **Autosave at the start of every level.** A second after a level starts,
+  the game is saved to `auto.sav`, the new last row of the Load menu. Loading a
+  save doesn't make one, and neither does multiplayer.
+  **Options → Gameplay → Autosave** (`sv_autosave`) turns it off.
+- **Single Player → Maps**: every map the game can load, grouped by episode,
+  with each map's own title (the re-release's in its language). A skill row at
+  the top picks the difficulty, and Enter starts that map as a new game.
+
 ## [1.20.2] — 2026-10-06
 
 ### Fixed

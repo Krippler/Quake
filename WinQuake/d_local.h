@@ -82,6 +82,8 @@ void Turbulent8 (espan_t *pspan);
 void D_SpriteDrawSpans (sspan_t *pspan);
 
 void D_DrawSkyScans8 (espan_t *pspan);
+void D_DrawTurbulentBlendSpans (sspan_t *pspan);
+void D_DrawSkyboxScans8 (espan_t *pspan);	// r_skybox.c
 void D_DrawSkyScans16 (espan_t *pspan);
 
 void R_ShowSubDiv (void);
