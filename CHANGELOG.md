@@ -5,6 +5,16 @@ top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on the default branch publishes that version, `## [Unreleased]` publishes only
 `edge`.
 
+## [Unreleased]
+
+### Changed
+
+- **Single Player → Maps lists the game you are playing.** With a mission
+  pack or a mod chosen under **Options → Game / Mod**, the menu shows that
+  game's own maps, not every map of id1's beneath it. A mod that brings no
+  maps of its own, for new monsters or weapons on id's levels, still lists
+  Quake's, with a line saying so.
+
 ## [1.21.2] — 2026-11-29
 
 ### Fixed

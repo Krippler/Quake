@@ -180,9 +180,10 @@ What to expect:
 - A save is made a second into every level you start, as the re-release does:
   `auto.sav`, the last row of the Load menu. Loading a save doesn't make one.
   **Options → Gameplay → Autosave** (`sv_autosave`) turns it off.
-- **Single Player → Maps** lists every map the game can load, grouped into its
-  episodes, each with its own title. It starts one at the skill on the first
-  row, as a new game.
+- **Single Player → Maps** lists the maps of the game being played, grouped
+  into its episodes, each with its own title: a mission pack's or a mod's own,
+  or id1's for Quake itself and for a mod that brings none. It starts one at
+  the skill on the first row, as a new game.
 - `fog` is drawn, on the curve the re-release maps were authored against
   (FitzQuake's: `1 - exp(-((density/64) * d)^2)`). `fog` with no arguments
   reports the current values and whether it is drawing. It is approximate by
