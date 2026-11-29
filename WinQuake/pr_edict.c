@@ -832,9 +832,9 @@ void ED_ResetUnknownFields (void)
 
 //
 // Keys this engine recognises but cannot honour, which is a different thing
-// from a key it has never heard of. Saying "not a field" about a skybox tells
-// the reader nothing; saying the map asked for one and this renderer has no
-// skyboxes tells them exactly what they are looking at.
+// from a key it has never heard of. Saying "not a field" about sky fog tells
+// the reader nothing; saying the map asked for it and it is not drawn tells
+// them exactly what they are looking at.
 //
 static struct
 {
@@ -842,12 +842,6 @@ static struct
 	char	*why;
 } ed_knownunsupported[] =
 {
-	{"sky",			"a skybox, which this renderer has none of -- the map's "
-					"own sky texture is\ndrawn instead"},
-	{"skyname",		"a skybox, which this renderer has none of -- the map's "
-					"own sky texture is\ndrawn instead"},
-	{"skybox",		"a skybox, which this renderer has none of -- the map's "
-					"own sky texture is\ndrawn instead"},
 	{"skyfog",		"fog over the sky, which is not drawn; the sky is left "
 					"unfogged"},
 	{NULL, NULL}
@@ -864,6 +858,13 @@ static struct
 static char *ed_editorkeys[] =
 {
 	"mapversion",
+	"sky",			// the skybox, which the client reads (r_skybox.c)
+	"skyname",
+	"skybox",
+	"wateralpha",	// how see-through its liquids are (r_water.c)
+	"slimealpha",
+	"lavaalpha",
+	"telealpha",
 	NULL
 };
 

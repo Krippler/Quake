@@ -143,8 +143,8 @@ What to expect:
 - Models, sprites and brush models the progs make translucent are drawn
   translucent: MG1's gas flares are a soft blue glow, its lanterns have grey
   glass with the flame showing through, and things fade in and out. Alpha is
-  rounded to eighths. Sky and water faces on a translucent brush model are
-  still drawn solid.
+  rounded to eighths. Sky faces on a translucent brush model are still drawn
+  solid.
 - Coloured light is drawn where the map has it, from a `.lit` file beside the
   map or an `RGBLIGHTING` lump inside it. Walls take the colour of the light
   on them, and monsters, items and your weapon the colour of the light they
@@ -162,12 +162,27 @@ What to expect:
   vines, ladders and chainlink — are drawn with their holes. They are taken out
   of the renderer's edge list so they do not hide what is behind them, then
   drawn over the finished frame against its z-buffer. They are lit, fogged and
-  z-sorted like anything else. What the palette cannot do is partial
-  transparency: a texel is a hole or it is opaque, so the re-release's
-  translucent surfaces are drawn solid.
-- Skyboxes are not drawn. The maps name one on worldspawn; the engine says so
-  once per map and draws the map's own sky texture instead. `developer 1` also
-  reports which sky texture that is and its size.
+  z-sorted like anything else. A texel is either a hole or opaque; there is no
+  partial transparency within a fence.
+- Skyboxes are drawn: the six images a map names on worldspawn (`sky`,
+  `skyname` or `skybox`), from `gfx/env/NAMErt.tga` and the rest, as TGA or
+  PCX. They are drawn with the palette's nearest colours. `sky NAME` at the
+  console puts one up and `sky none` takes it down, until the next map. A
+  skybox with a face missing says which one, and the map's own sky is drawn.
+- Water, slime, lava and teleporters are see-through on maps compiled for it,
+  which the re-release's are. **Options → Display → Water Opacity** sets how
+  solid they look (`r_wateralpha`, 0.6 by default; 1 is id's solid water).
+  `r_slimealpha`, `r_lavaalpha` and `r_telealpha` set their own, or follow
+  water at 0, and a map's own `wateralpha` and the rest on worldspawn win
+  over all of them. A map compiled the ordinary way can't show what is under
+  its water. The engine reads that from the map's vis data, draws those
+  liquids solid, and says so once.
+- A save is made a second into every level you start, as the re-release does:
+  `auto.sav`, the last row of the Load menu. Loading a save doesn't make one.
+  **Options → Gameplay → Autosave** (`sv_autosave`) turns it off.
+- **Single Player → Maps** lists every map the game can load, grouped into its
+  episodes, each with its own title. It starts one at the skill on the first
+  row, as a new game.
 - `fog` is drawn, on the curve the re-release maps were authored against
   (FitzQuake's: `1 - exp(-((density/64) * d)^2)`). `fog` with no arguments
   reports the current values and whether it is drawing. It is approximate by

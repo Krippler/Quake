@@ -59,6 +59,7 @@ typedef struct
 	msurface_t	*face;
 	int			clipflags;
 	entity_t	*entity;		// NULL for the world
+	byte		*blend;			// NULL for an opaque fence, else blended
 } fenceface_t;
 
 #define	MAX_FENCE_FACES		4096
@@ -90,6 +91,7 @@ R_FenceClearFrame
 void R_FenceClearFrame (void)
 {
 	numfencefaces = 0;
+	R_WaterSetupFrame ();
 }
 
 
@@ -98,21 +100,31 @@ void R_FenceClearFrame (void)
 R_DeferFace
 
 Whether a face goes to this pass rather than the edge list: a fence, or any
-face of a brush model the progs have made translucent (r_alpha.c), which has
-to leave the edge list for the same reason a fence does -- it must not hide
-what is behind it -- and is blended instead of holed when it is drawn. Sky and
-liquids are drawn by their own span drawers and stay where they are.
+face of a brush model the progs have made translucent (r_alpha.c), or a
+liquid that is see-through (r_water.c). Those last two have to leave the edge
+list for the same reason a fence does -- they must not hide what is behind
+them -- and are blended instead of holed when they are drawn. Sky stays where
+it is.
+
+Sets r_deferblend to the table the face will be blended through, NULL for
+none.
 ================
 */
+static byte	*r_deferblend;
+
 qboolean R_DeferFace (msurface_t *fa)
 {
-	if (fa->flags & SURF_DRAWMASKED)
-		return true;
-	if (!insubmodel || currententity->alpha == ENTALPHA_DEFAULT)
+	r_deferblend = NULL;
+	if (fa->flags & SURF_DRAWSKY)
 		return false;
-	if (fa->flags & (SURF_DRAWSKY | SURF_DRAWTURB))
-		return false;
-	return R_BlendMap (currententity->alpha) != NULL;
+	if (fa->flags & SURF_DRAWTURB)
+	{
+		r_deferblend = R_WaterBlend (fa);
+		return r_deferblend != NULL;
+	}
+	if (insubmodel && currententity->alpha != ENTALPHA_DEFAULT)
+		r_deferblend = R_BlendMap (currententity->alpha);
+	return (fa->flags & SURF_DRAWMASKED) || r_deferblend != NULL;
 }
 
 
@@ -133,9 +145,9 @@ qboolean R_FenceDeferFace (msurface_t *fa, int clipflags)
 		if (!reported_full)
 		{
 			reported_full = true;
-			Con_Printf ("\nMore than %d masked (fence) surfaces are visible at "
-						"once.\nThe rest are drawn without their holes.\n",
-						MAX_FENCE_FACES);
+			Con_Printf ("\nMore than %d fence, translucent or see-through "
+						"liquid surfaces are\nvisible at once. The rest are "
+						"drawn solid.\n", MAX_FENCE_FACES);
 		}
 		return false;
 	}
@@ -145,9 +157,9 @@ qboolean R_FenceDeferFace (msurface_t *fa, int clipflags)
 		if (!reported_complex)
 		{
 			reported_complex = true;
-			Con_Printf ("\nA masked (fence) surface has %d edges, more than "
-						"the %d the\nclipper can hold; it is drawn without "
-						"its holes.\n", fa->numedges, MAX_FENCE_VERTS);
+			Con_Printf ("\nA fence, translucent or see-through liquid surface "
+						"has %d edges,\nmore than the %d the clipper can hold; "
+						"it is drawn solid.\n", fa->numedges, MAX_FENCE_VERTS);
 		}
 		return false;
 	}
@@ -155,6 +167,7 @@ qboolean R_FenceDeferFace (msurface_t *fa, int clipflags)
 	fencefaces[numfencefaces].face = fa;
 	fencefaces[numfencefaces].clipflags = clipflags;
 	fencefaces[numfencefaces].entity = insubmodel ? currententity : NULL;
+	fencefaces[numfencefaces].blend = r_deferblend;
 	numfencefaces++;
 
 	return true;
@@ -287,13 +300,24 @@ void D_DrawPoly (void)
 
 	fence_spans[numspans].count = DS_SPAN_LIST_END;
 
-	miplevel = D_MipLevelForScale (r_polydesc.nearzi * scale_for_mip
-			* fa->texinfo->mipadjust);
+	if (fa->flags & SURF_DRAWTURB)
+	{
+	// a liquid: its unlit 64x64 texture, as D_DrawSurfaces draws one
+		miplevel = 0;
+		cacheblock = (pixel_t *)((byte *)fa->texinfo->texture
+								 + fa->texinfo->texture->offsets[0]);
+		cachewidth = 64;
+	}
+	else
+	{
+		miplevel = D_MipLevelForScale (r_polydesc.nearzi * scale_for_mip
+				* fa->texinfo->mipadjust);
 
-	pcurrentcache = D_CacheSurface (fa, miplevel);
+		pcurrentcache = D_CacheSurface (fa, miplevel);
 
-	cacheblock = (pixel_t *)pcurrentcache->data;
-	cachewidth = pcurrentcache->width;
+		cacheblock = (pixel_t *)pcurrentcache->data;
+		cachewidth = pcurrentcache->width;
+	}
 
 	D_CalcGradients (fa);
 
@@ -310,7 +334,10 @@ void D_DrawPoly (void)
 	d_ziorigin = p_normal[2] * distinv - xcenter * d_zistepu
 			- ycenter * d_zistepv;
 
-	D_SpriteDrawSpans (fence_spans);
+	if (fa->flags & SURF_DRAWTURB)
+		D_DrawTurbulentBlendSpans (fence_spans);
+	else
+		D_SpriteDrawSpans (fence_spans);
 }
 
 
@@ -343,7 +370,7 @@ void R_DrawFenceFaces (qboolean translucent)
 		msurface_t	*fa = fencefaces[i].face;
 		entity_t	*ent = fencefaces[i].entity;
 
-		blend = ent ? R_BlendMap (ent->alpha) : NULL;
+		blend = fencefaces[i].blend;
 		if ((blend != NULL) != translucent || blend == r_blendinvisible)
 			continue;
 		d_blendmap = blend;

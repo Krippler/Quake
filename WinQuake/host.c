@@ -723,6 +723,7 @@ void _Host_Frame (float time)
 			host_frametime = host_netaccum;
 		Host_ServerFrame ();
 		host_frametime = frametime;
+		Host_CheckAutosave ();
 	}
 
 //-------------------

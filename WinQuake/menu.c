@@ -26,12 +26,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 void (*vid_menudrawfn)(void);
 void (*vid_menukeyfn)(int key);
 
-enum {m_none, m_main, m_singleplayer, m_load, m_save, m_multiplayer, m_setup, m_net, m_options, m_video, m_keys, m_help, m_quit, m_game, m_serialconfig, m_modemconfig, m_lanconfig, m_gameoptions, m_search, m_slist, m_optpage} m_state;
+enum {m_none, m_main, m_singleplayer, m_load, m_save, m_multiplayer, m_setup, m_net, m_options, m_video, m_keys, m_help, m_quit, m_game, m_serialconfig, m_modemconfig, m_lanconfig, m_gameoptions, m_search, m_slist, m_optpage, m_maps} m_state;
 
 void M_Menu_Main_f (void);
 	void M_Menu_SinglePlayer_f (void);
 		void M_Menu_Load_f (void);
 		void M_Menu_Save_f (void);
+		void M_Menu_Maps_f (void);
 	void M_Menu_MultiPlayer_f (void);
 		void M_Menu_Setup_f (void);
 		void M_Menu_Net_f (void);
@@ -826,7 +827,7 @@ void M_Main_Key (int key)
 /* SINGLE PLAYER MENU */
 
 int	m_singleplayer_cursor;
-#define	SINGLEPLAYER_ITEMS	3
+#define	SINGLEPLAYER_ITEMS	4	// id's three, and the map menu
 
 
 void M_Menu_SinglePlayer_f (void)
@@ -840,7 +841,10 @@ void M_Menu_SinglePlayer_f (void)
 void M_SinglePlayer_Draw (void)
 {
 	M_DrawFrame ("gfx/ttl_sgl.lmp");
-	M_DrawListPic ("gfx/sp_menu.lmp", SINGLEPLAYER_ITEMS);
+	M_DrawListPic ("gfx/sp_menu.lmp", 3);
+// id's picture has the first three; the fourth in its gold, as the options
+// menu's categories are
+	M_BoxBigText (MB_LIST_X, MB_LIST_Y + 3 * MB_LIST_ROW + 2, "Maps", false);
 	M_DrawDot (m_singleplayer_cursor);
 	M_DrawFooter ("Backspace: Back", "Enter: Select");
 }
@@ -889,6 +893,10 @@ void M_SinglePlayer_Key (int key)
 		case 2:
 			M_Menu_Save_f ();
 			break;
+
+		case 3:
+			M_Menu_Maps_f ();
+			break;
 		}
 	}
 }
@@ -914,7 +922,12 @@ int		load_cursor;		// 0 < load_cursor < SAVE_SLOTS
 // rather than gold so it is still identifiable once it holds a real comment.
 //
 #define	QUICK_SLOT			MAX_SAVEGAMES
-#define	SAVE_SLOTS			(MAX_SAVEGAMES + 1)
+//
+// And the autosave the start of each level makes (host_cmd.c), below it. It is
+// for loading; the save menu steps over it, as you cannot choose to save there.
+//
+#define	AUTO_SLOT			(MAX_SAVEGAMES + 1)
+#define	SAVE_SLOTS			(MAX_SAVEGAMES + 2)
 
 char	m_filenames[SAVE_SLOTS][SAVEGAME_COMMENT_LENGTH+1];
 int		loadable[SAVE_SLOTS];
@@ -926,6 +939,8 @@ static char *M_SaveSlotName (int i)
 
 	if (i == QUICK_SLOT)
 		return "quick";
+	if (i == AUTO_SLOT)
+		return "auto";
 
 	sprintf (name, "s%i", i);
 	return name;
@@ -933,7 +948,7 @@ static char *M_SaveSlotName (int i)
 
 static int M_SaveSlotY (int i)
 {
-	return 69 + 16*i + (i == QUICK_SLOT ? 8 : 0);
+	return 69 + 16*i + (i >= QUICK_SLOT ? 8 : 0);
 }
 
 void M_ScanSaves (void)
@@ -945,8 +960,9 @@ void M_ScanSaves (void)
 
 	for (i=0 ; i<SAVE_SLOTS ; i++)
 	{
-		strcpy (m_filenames[i], i == QUICK_SLOT
-				? "--- QUICKSAVE SLOT ---" : "--- UNUSED SLOT ---");
+		strcpy (m_filenames[i], i == QUICK_SLOT ? "--- QUICKSAVE SLOT ---"
+				: i == AUTO_SLOT ? "--- NO AUTOSAVE YET ---"
+				: "--- UNUSED SLOT ---");
 		loadable[i] = false;
 		snprintf (name, sizeof(name), "%s/%s.sav", com_gamedir,
 				  M_SaveSlotName (i));
@@ -987,6 +1003,8 @@ void M_Menu_Save_f (void)
 	m_state = m_save;
 	key_dest = key_menu;
 	M_ScanSaves ();
+	if (load_cursor >= AUTO_SLOT)	// the cursor is shared with the load menu
+		load_cursor = QUICK_SLOT;
 }
 
 
@@ -998,17 +1016,20 @@ The slots, a row of the re-release's apart. Empty ones dimmed, and the
 quicksave labelled, since its comment reads like any other.
 ================
 */
-static void M_DrawSaves (char *title, char *enter)
+static void M_DrawSaves (char *title, char *enter, int slots)
 {
 	int		i;
 
 	M_DrawFrame (title);
 
-	for (i=0 ; i<SAVE_SLOTS ; i++)
+	for (i=0 ; i<slots ; i++)
 		M_BoxText (MB_LABEL_X, M_SaveSlotY (i), m_filenames[i],
 			loadable[i] ? NULL : m_tint_dim);
 	M_BoxTextRight (m_bw - 12, M_SaveSlotY (QUICK_SLOT), "quicksave",
 		m_tint_dim);
+	if (slots > AUTO_SLOT)
+		M_BoxTextRight (m_bw - 12, M_SaveSlotY (AUTO_SLOT), "autosave",
+			m_tint_dim);
 
 	M_BoxText (MB_ARROW_X, M_SaveSlotY (load_cursor), "\015", m_tint_orange);
 	M_DrawFooter ("Backspace: Back", enter);
@@ -1016,13 +1037,13 @@ static void M_DrawSaves (char *title, char *enter)
 
 void M_Load_Draw (void)
 {
-	M_DrawSaves ("gfx/p_load.lmp", "Enter: Load");
+	M_DrawSaves ("gfx/p_load.lmp", "Enter: Load", SAVE_SLOTS);
 }
 
 
 void M_Save_Draw (void)
 {
-	M_DrawSaves ("gfx/p_save.lmp", "Enter: Save");
+	M_DrawSaves ("gfx/p_save.lmp", "Enter: Save", AUTO_SLOT);
 }
 
 
@@ -1087,14 +1108,14 @@ void M_Save_Key (int k)
 		S_LocalSound ("misc/menu1.wav");
 		load_cursor--;
 		if (load_cursor < 0)
-			load_cursor = SAVE_SLOTS-1;
+			load_cursor = AUTO_SLOT-1;
 		break;
 
 	case K_DOWNARROW:
 	case K_RIGHTARROW:
 		S_LocalSound ("misc/menu1.wav");
 		load_cursor++;
-		if (load_cursor >= SAVE_SLOTS)
+		if (load_cursor >= AUTO_SLOT)
 			load_cursor = 0;
 		break;
 	}
@@ -1642,6 +1663,8 @@ static option_t	opt_gameplay[] =
 // Asked by the re-release's progs (pr_cmds.c); a 1996 progs always switches.
 	{"Change Weapon on Pickup",	o_custom, NULL,             0,     0,    0,    OPT_WEAPONPICKUP},
 	{"Toggle Scoreboard",		o_toggle, "cl_togglescores",0,     0,    0,    0},
+// a save at the start of each level, the Load menu's last row (host_cmd.c)
+	{"Autosave",				o_toggle, "sv_autosave",    0,     0,    0,    0},
 	{"Classic Quit Prompt",		o_toggle, "m_classicquit",  0,     0,    0,    0},
 
 	{"Crosshair",				o_heading, NULL,            0,     0,    0,    0},
@@ -1675,6 +1698,9 @@ static option_t	opt_display[] =
 	{"Enhancements",			o_heading, NULL,            0,     0,    0,    0},
 	{"Texture Detail",			o_custom, NULL,             0,     0,    0,    OPT_DETAIL},
 	{"Water Warp",				o_toggle, "r_waterwarp",    0,     0,    0,    0},
+// How solid water, slime, lava and teleporters look, where the map was compiled
+// to be seen through them (r_water.c); 1 is solid, as id drew them.
+	{"Water Opacity",			o_slider, "r_wateralpha",   0.25,  1,    0.125,0},
 	{"Model Interpolation",		o_toggle, "r_lerpmodels",   0,     0,    0,    0},
 // the re-release's own, where its id1/pak0.pak has them (model_md5.c)
 	{"Enhanced Models",			o_toggle, "r_enhancedmodels",0,    0,    0,    0},
@@ -2872,6 +2898,398 @@ void M_Game_Key (int k)
 		S_LocalSound ("misc/menu1.wav");
 		if (++game_cursor >= numgamedirs)
 			game_cursor = 0;
+		break;
+	}
+}
+
+//=============================================================================
+/* MAPS MENU */
+
+//
+// Any map, straight from the Single Player menu: every one on the search path,
+// grouped into the episodes their names put them in, each with the title it
+// gives itself. Picking one starts it as "map" does, at the skill on the first
+// row, with a fresh player -- what a new game is, started somewhere else.
+//
+// Built each time the menu opens, so maps dropped into the game directory
+// while Quake is running are there the next time it is looked at.
+//
+
+#define	MAX_MENU_MAPS	1024
+
+typedef struct
+{
+	char	name[MAX_QPATH];
+	char	title[64];
+	char	prefix[16];		// "e" of e1m2; "" for a map not in an episode
+	int		episode, level;	// 1 and 2 of e1m2
+	int		group;			// episodes first, then the rest, then deathmatch
+} menumap_t;
+
+enum {mr_skill, mr_heading, mr_map};
+
+typedef struct
+{
+	int		type;
+	int		map;			// mr_map: index into m_maplist
+	char	text[48];		// mr_heading
+} maprow_t;
+
+static menumap_t	*m_maplist;
+static maprow_t		*m_maprows;
+static int			m_nummaps, m_nummaprows;
+static int			m_maps_cursor, m_maps_scroll;
+
+// id's names for its four episodes, where id1 is the game being played
+static char *m_id1episodes[4] =
+{
+	"Dimension of the Doomed",
+	"The Realm of Black Magic",
+	"The Netherworld",
+	"The Elder World"
+};
+
+/*
+================
+M_ParseMapName
+
+Whether name is an episode's -- letters, a number, 'm', a number: e1m2,
+hip3m4, r2m1 -- and which.
+================
+*/
+static qboolean M_ParseMapName (menumap_t *m)
+{
+	char	*p = m->name;
+	int		n = 0;
+
+	while (*p >= 'a' && *p <= 'z' && n < (int)sizeof(m->prefix) - 1)
+		m->prefix[n++] = *p++;
+	m->prefix[n] = 0;
+	if (*p < '0' || *p > '9')
+		return false;
+	m->episode = 0;
+	while (*p >= '0' && *p <= '9')
+		m->episode = m->episode * 10 + *p++ - '0';
+	if (*p++ != 'm' || *p < '0' || *p > '9')
+		return false;
+	m->level = 0;
+	while (*p >= '0' && *p <= '9')
+		m->level = m->level * 10 + *p++ - '0';
+	return *p == 0 && n > 0;
+}
+
+static int M_CompareMaps (const void *a, const void *b)
+{
+	const menumap_t	*x = a, *y = b;
+	int				c;
+
+	if (x->group != y->group)
+		return x->group - y->group;
+	if (x->group == 0)
+	{
+		if ((c = Q_strcmp ((char *)x->prefix, (char *)y->prefix)) != 0)
+			return c;
+		if (x->episode != y->episode)
+			return x->episode - y->episode;
+		if (x->level != y->level)
+			return x->level - y->level;
+	}
+	return Q_strcmp ((char *)x->name, (char *)y->name);
+}
+
+static void M_AddMapRow (int type, int map, char *text)
+{
+	maprow_t	*r = &m_maprows[m_nummaprows++];
+
+	r->type = type;
+	r->map = map;
+	r->text[0] = 0;
+	if (text)
+	{
+		Q_strncpy (r->text, text, sizeof(r->text) - 1);
+		r->text[sizeof(r->text) - 1] = 0;
+	}
+}
+
+static void M_BuildMapList (void)
+{
+	static char	names[MAX_MENU_MAPS][MAX_QPATH];
+	menumap_t	*m, *prev;
+	int			i, isid1;
+	char		*p;
+
+	if (!m_maplist)
+	{
+		m_maplist = malloc (MAX_MENU_MAPS * sizeof(menumap_t));
+		m_maprows = malloc ((MAX_MENU_MAPS * 2 + 1) * sizeof(maprow_t));
+		if (!m_maplist || !m_maprows)
+			Sys_Error ("M_BuildMapList: out of memory");
+	}
+
+	m_nummaps = COM_ListMaps (names, MAX_MENU_MAPS);
+	for (i = 0 ; i < m_nummaps ; i++)
+	{
+		m = &m_maplist[i];
+		strcpy (m->name, names[i]);
+		COM_MapTitle (m->name, m->title, sizeof(m->title));
+		if (M_ParseMapName (m))
+			m->group = 0;
+		else
+		{
+			m->prefix[0] = 0;
+			m->episode = m->level = 0;
+			m->group = (!Q_strncmp (m->name, "dm", 2) && m->name[2] >= '0'
+						&& m->name[2] <= '9') ? 2 : 1;
+		}
+	}
+	qsort (m_maplist, m_nummaps, sizeof(menumap_t), M_CompareMaps);
+
+	p = strrchr (com_gamedir, '/');
+	isid1 = !Q_strcasecmp (p ? p + 1 : com_gamedir, GAMENAME);
+
+	m_nummaprows = 0;
+	M_AddMapRow (mr_skill, 0, NULL);
+	for (i = 0, prev = NULL ; i < m_nummaps ; prev = m, i++)
+	{
+		m = &m_maplist[i];
+		if (!prev || m->group != prev->group || (m->group == 0
+			&& (m->episode != prev->episode
+				|| Q_strcmp (m->prefix, prev->prefix))))
+		{
+			if (m->group == 0 && isid1 && !Q_strcmp (m->prefix, "e")
+				&& m->episode >= 1 && m->episode <= 4)
+				M_AddMapRow (mr_heading, 0, va ("Episode %d: %s", m->episode,
+					m_id1episodes[m->episode - 1]));
+			else if (m->group == 0)
+				M_AddMapRow (mr_heading, 0, va ("Episode %d", m->episode));
+			else if (m->group == 2)
+				M_AddMapRow (mr_heading, 0, "Deathmatch Arenas");
+			else
+				M_AddMapRow (mr_heading, 0, m_maplist[0].group == 0
+					? "Other Maps" : "Maps");
+		}
+		M_AddMapRow (mr_map, i, NULL);
+	}
+
+	if (m_maps_cursor >= m_nummaprows || m_maprows[m_maps_cursor].type == mr_heading)
+		m_maps_cursor = 0;
+}
+
+void M_Menu_Maps_f (void)
+{
+	key_dest = key_menu;
+	m_state = m_maps;
+	m_entersound = true;
+	M_BuildMapList ();
+}
+
+static int M_MapRowY (int i)
+{
+	int		k, y = 0;
+
+	for (k = 0 ; k < i ; k++)
+	{
+		y += m_maprows[k].type == mr_heading ? PAGE_HEAD : PAGE_ROW;
+		if (m_maprows[k + 1].type == mr_heading)
+			y += PAGE_GAP;
+	}
+	return y;
+}
+
+static char *M_SkillName (void)
+{
+	static char	*names[4] = {"Easy", "Normal", "Hard", "Nightmare"};
+	int			s = (int)(skill.value + 0.5);
+
+	return names[s < 0 ? 0 : s > 3 ? 3 : s];
+}
+
+void M_Maps_Draw (void)
+{
+	maprow_t	*r;
+	menumap_t	*m;
+	int			i, y, top, total, view, right, x, chars;
+	char		title[64];
+
+	M_DrawFrame ("gfx/ttl_sgl.lmp");
+
+	if (!m_nummaps)
+	{
+		M_BoxText (MB_LABEL_X, PAGE_TOP, "No maps found.", NULL);
+		M_DrawFooter ("Backspace: Back", NULL);
+		return;
+	}
+
+	view = m_bh - PAGE_BOTTOM - PAGE_TOP;
+	total = M_MapRowY (m_nummaprows - 1) + PAGE_ROW;
+
+// the cursor on the page, with its heading when it is first under one
+	y = M_MapRowY (m_maps_cursor);
+	top = y;
+	if (m_maps_cursor > 0 && m_maprows[m_maps_cursor - 1].type == mr_heading)
+		top = M_MapRowY (m_maps_cursor - 1);
+	if (m_maps_cursor <= 2)
+		top = 0;
+	if (top < m_maps_scroll)
+		m_maps_scroll = top;
+	if (y + 8 > m_maps_scroll + view)
+		m_maps_scroll = y + 8 - view;
+	if (m_maps_scroll > total - view)
+		m_maps_scroll = total - view;
+	if (m_maps_scroll < 0)
+		m_maps_scroll = 0;
+
+	right = m_bw - (total > view ? 19 : 12);
+
+	for (i = 0 ; i < m_nummaprows ; i++)
+	{
+		r = &m_maprows[i];
+		y = M_MapRowY (i) - m_maps_scroll;
+		if (y < 0 || y + (r->type == mr_heading ? 13 : 8) > view)
+			continue;
+		y += PAGE_TOP;
+
+		switch (r->type)
+		{
+		case mr_skill:
+			M_BoxText (MB_LABEL_X, y, "Skill", NULL);
+			M_BoxTextRight (right, y, M_SkillName (), m_tint_orange);
+			break;
+
+		case mr_heading:
+			M_BoxText (MB_LABEL_X, y, r->text, m_tint_dim);
+			M_BoxFill (MB_LABEL_X, y + 12, m_bw - 5 - MB_LABEL_X, 1,
+				m_col_rule);
+			break;
+
+		case mr_map:
+			m = &m_maplist[r->map];
+			M_BoxText (MB_LABEL_X, y, m->name, NULL);
+		// the title in what room is left after the longest name id uses
+			x = MB_LABEL_X + 8 * 10;
+			if (x < MB_LABEL_X + 8 * ((int)strlen (m->name) + 2))
+				x = MB_LABEL_X + 8 * ((int)strlen (m->name) + 2);
+			chars = (right - x) / 8;
+			if (chars > 0 && m->title[0])
+			{
+				Q_strncpy (title, m->title, sizeof(title) - 1);
+				title[sizeof(title) - 1] = 0;
+				if ((int)strlen (title) > chars)
+				{
+					title[chars] = 0;
+					if (chars > 3)
+						strcpy (title + chars - 3, "...");
+				}
+				M_BoxText (x, y, title, m_tint_dim);
+			}
+			break;
+		}
+
+		if (i == m_maps_cursor)
+			M_BoxText (MB_ARROW_X, y, "\015", m_tint_orange);
+	}
+
+	M_DrawScrollbar (PAGE_TOP - 4, view + 4, total, view, m_maps_scroll);
+	M_DrawFooter ("Backspace: Back", m_maps_cursor == 0 ? "Left/Right: Skill"
+		: "Enter: Start");
+}
+
+// down (dir 1) or up count selectable rows, wrapping round the ends or
+// stopping at them
+static void M_Maps_Move (int dir, int count, qboolean wrap)
+{
+	int		i = m_maps_cursor, j;
+
+	while (count-- > 0)
+	{
+		j = i;
+		do
+		{
+			j += dir;
+			if (j < 0 || j >= m_nummaprows)
+			{
+				if (!wrap)
+				{
+					m_maps_cursor = i;
+					return;
+				}
+				j = j < 0 ? m_nummaprows - 1 : 0;
+			}
+		} while (m_maprows[j].type == mr_heading);
+		i = j;
+	}
+	m_maps_cursor = i;
+}
+
+void M_Maps_Key (int k)
+{
+	menumap_t	*m;
+
+	switch (k)
+	{
+	case K_ESCAPE:
+		M_Menu_SinglePlayer_f ();
+		break;
+
+	case K_UPARROW:
+		S_LocalSound ("misc/menu1.wav");
+		M_Maps_Move (-1, 1, true);
+		break;
+
+	case K_DOWNARROW:
+		S_LocalSound ("misc/menu1.wav");
+		M_Maps_Move (1, 1, true);
+		break;
+
+	case K_PGUP:
+		S_LocalSound ("misc/menu1.wav");
+		M_Maps_Move (-1, 10, false);
+		break;
+
+	case K_PGDN:
+		S_LocalSound ("misc/menu1.wav");
+		M_Maps_Move (1, 10, false);
+		break;
+
+	case K_HOME:
+		S_LocalSound ("misc/menu1.wav");
+		m_maps_cursor = 0;
+		break;
+
+	case K_END:
+		S_LocalSound ("misc/menu1.wav");
+		m_maps_cursor = m_nummaprows - 1;
+		break;
+
+	case K_LEFTARROW:
+	case K_RIGHTARROW:
+		if (m_maps_cursor != 0)
+			break;
+		S_LocalSound ("misc/menu3.wav");
+		Cvar_SetValue ("skill", ((int)(skill.value + 0.5)
+			+ (k == K_RIGHTARROW ? 1 : 3)) % 4);
+		break;
+
+	case K_ENTER:
+		m_entersound = true;
+		if (m_maps_cursor == 0)
+		{
+			Cvar_SetValue ("skill", ((int)(skill.value + 0.5) + 1) % 4);
+			break;
+		}
+		if (m_maprows[m_maps_cursor].type != mr_map)
+			break;
+		m = &m_maplist[m_maprows[m_maps_cursor].map];
+		if (sv.active)
+			if (!SCR_ModalMessage ("Are you sure you want to\nstart a new game?\n"))
+				break;
+		key_dest = key_game;
+		if (sv.active)
+			Cbuf_AddText ("disconnect\n");
+		Cbuf_AddText ("maxplayers 1\n");
+		Cbuf_AddText ("deathmatch 0\n");
+		Cbuf_AddText ("coop 0\n");
+		Cbuf_AddText (va ("map %s\n", m->name));
 		break;
 	}
 }
@@ -4471,6 +4889,10 @@ void M_Draw (void)
 		M_Load_Draw ();
 		break;
 
+	case m_maps:
+		M_Maps_Draw ();
+		break;
+
 	case m_save:
 		M_Save_Draw ();
 		break;
@@ -4617,6 +5039,10 @@ void M_Keydown (int key)
 
 	case m_load:
 		M_Load_Key (key);
+		return;
+
+	case m_maps:
+		M_Maps_Key (key);
 		return;
 
 	case m_save:

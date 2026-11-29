@@ -535,6 +535,41 @@ static qboolean Sys_IsGameDir (char *path)
 
 /*
 ================
+Sys_ListFiles
+
+The plain files in dir whose names end in ext (case aside), with the ext cut
+off. For the map menu, which wants maps/*.bsp of each game directory.
+================
+*/
+int Sys_ListFiles (char *dir, char *ext, char out[][MAX_QPATH], int max)
+{
+	DIR				*d;
+	struct dirent	*e;
+	int				n = 0, len, extlen = strlen (ext);
+
+	d = opendir (dir);
+	if (!d)
+		return 0;
+
+	while (n < max && (e = readdir (d)) != NULL)
+	{
+		len = strlen (e->d_name);
+		if (e->d_name[0] == '.' || len <= extlen || len - extlen >= MAX_QPATH)
+			continue;
+		if (strcasecmp (e->d_name + len - extlen, ext))
+			continue;
+		memcpy (out[n], e->d_name, len - extlen);
+		out[n][len - extlen] = 0;
+		n++;
+	}
+
+	closedir (d);
+	return n;
+}
+
+
+/*
+================
 Sys_ListGameDirs
 
 The game directories under basepath, id1 first and the rest alphabetically.

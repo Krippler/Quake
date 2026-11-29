@@ -243,6 +243,7 @@ void R_Init (void)
 	Cmd_AddCommand ("pointfile", R_ReadPointFile_f);	
 	Cmd_AddCommand ("fog", R_Fog_f);
 	Cmd_AddCommand ("surface", R_Surface_f);
+	Cmd_AddCommand ("sky", R_Sky_f);
 
 	Cvar_RegisterVariable (&r_draworder);
 	Cvar_RegisterVariable (&r_speeds);
@@ -262,6 +263,7 @@ void R_Init (void)
 	Cvar_RegisterVariable (&r_maxsurfs);
 	Cvar_RegisterVariable (&r_fogscale);
 	R_TintInit ();
+	R_WaterInit ();
 	Cvar_RegisterVariable (&r_numsurfs);
 	Cvar_RegisterVariable (&r_reportedgeout);
 	Cvar_RegisterVariable (&r_maxedges);
@@ -340,6 +342,8 @@ void R_NewMap (void)
 		 	
 	r_viewleaf = NULL;
 	R_ClearParticles ();
+	R_SkyboxNewMap ();
+	R_WaterNewMap ();
 
 	r_cnumsurfs = r_maxsurfs.value;
 

@@ -302,6 +302,11 @@ static inline qboolean R_BadFloat (float f)
 //
 extern int		r_clampedfrac;
 
+// r_skybox.c: a map's skybox, drawn in place of its sky texture
+extern qboolean	r_skybox;
+void R_SkyboxNewMap (void);
+void R_Sky_f (void);
+
 // r_light.c: the "surface" probe; D_DrawSurfaces fills in what was drawn
 extern qboolean	r_probe, r_probefound;
 extern surf_t	r_probedrawn;
@@ -448,6 +453,14 @@ void R_MarkLights (dlight_t *light, int bit, mnode_t *node);
 // r_alpha.c: the blend table for an entity's encoded alpha, NULL for opaque,
 // r_blendinvisible for not drawn at all
 byte *R_BlendMap (int alpha);
+byte *R_BlendMapAlpha (float alpha);
+
+// r_water.c: see-through liquids
+extern cvar_t	r_wateralpha, r_slimealpha, r_lavaalpha, r_telealpha;
+void R_WaterInit (void);
+void R_WaterNewMap (void);
+void R_WaterSetupFrame (void);
+byte *R_WaterBlend (msurface_t *fa);
 extern byte	r_blendinvisible[1];
 void R_DrawTranslucentEntities (void);
 extern byte	*d_blendmap;

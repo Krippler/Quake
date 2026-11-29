@@ -1129,7 +1129,7 @@ void CL_ParseServerMessage (void)
 	// another engine plays rather than stopping at "Illegible server message".
 	//
 		case svc_skybox:
-			MSG_ReadString ();		// no skyboxes here; see pr_edict.c
+			R_LoadSkybox (MSG_ReadString ());
 			break;
 
 		case svc_bf:

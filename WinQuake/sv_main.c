@@ -1366,6 +1366,7 @@ void SV_SpawnServer (char *server)
 	sv.protocol = PROTOCOL_NETQUAKE;
 
 	sv.time = 1.0;
+	host_autosavepending = true;	// Host_CheckAutosave, once the player is in
 	
 	strcpy (sv.name, server);
 	sprintf (sv.modelname,"maps/%s.bsp", server);

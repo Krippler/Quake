@@ -188,7 +188,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define svc_cutscene		34
 
 // PROTOCOL_FITZQUAKE
-#define	svc_skybox				37	// [string] name; read and ignored here
+#define	svc_skybox				37	// [string] name; loads that skybox (r_skybox.c)
 #define	svc_bf					40	// the bonus flash
 #define	svc_fog					41	// [byte] density [byte] r g b [short] time
 #define	svc_spawnbaseline2		42	// svc_spawnbaseline with a flags byte

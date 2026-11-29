@@ -44,6 +44,8 @@ void Sys_mkdir (char *path);
 //
 int Sys_ListGameDirs (char *basepath, char out[][MAX_QPATH], int max);
 void Sys_SetGameChoice (char *basepath, char *dir);
+// the files in dir whose names end in ext, without it; unsorted
+int Sys_ListFiles (char *dir, char *ext, char out[][MAX_QPATH], int max);
 qboolean Sys_GetGameChoice (char *basepath, char *out, int outlen);
 
 //
