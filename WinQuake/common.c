@@ -1599,59 +1599,65 @@ int COM_ListMaps (char out[][MAX_QPATH], int max, qboolean gameonly)
 
 /*
 ===========
-COM_MapTitle
+COM_MapInfo
 
-A map's name as it gives it: worldspawn's "message", read from the start of
-its entity lump without loading the map. "" if it has none.
+What the map menu needs to know of a map without loading it, from its entity
+lump: its name as it gives it -- worldspawn's "message", "" if it has none --
+and the maps its exits lead to, the "map" of each trigger_changelevel (or of
+anything else that carries one), in the order the entities come, each once.
+Returns how many exits.
 ===========
 */
-void COM_MapTitle (char *map, char *out, int outsize)
+#define	MAX_MAPINFO_ENTS	(8 * 1024 * 1024)	// past the largest map made
+
+int COM_MapInfo (char *map, char *title, int titlesize,
+				 char exits[][MAX_QPATH], int maxexits)
 {
 	FILE	*f;
-	int		len, start, ofs, size, version, i;
+	int		len, start, ofs, size, version, i, numexits = 0, entity = 0;
 	int		lumps[2];
 	char	path[MAX_QPATH + 16];
 	char	key[64];
 	char	*buf, *data, *src, *dst;
 
-	out[0] = 0;
+	title[0] = 0;
 	snprintf (path, sizeof(path), "maps/%s.bsp", map);
 	len = COM_FOpenFile (path, &f);
 	if (!f)
-		return;
+		return 0;
 	start = ftell (f);
 
 	if (len < 12 || fread (&version, 4, 1, f) != 1
 		|| fread (lumps, 4, 2, f) != 2)
 	{
 		fclose (f);
-		return;
+		return 0;
 	}
 	ofs = LittleLong (lumps[0]);
 	size = LittleLong (lumps[1]);
 	if (ofs < 0 || size <= 0 || ofs >= len)
 	{
 		fclose (f);
-		return;
+		return 0;
 	}
 	if (size > len - ofs)
 		size = len - ofs;
-	if (size > 16384)		// worldspawn comes first, and is never this long
-		size = 16384;
+	if (size > MAX_MAPINFO_ENTS)
+		size = MAX_MAPINFO_ENTS;
 
 	buf = malloc (size + 1);
 	if (!buf)
 	{
 		fclose (f);
-		return;
+		return 0;
 	}
 	fseek (f, start + ofs, SEEK_SET);
 	size = fread (buf, 1, size, f);
 	fclose (f);
 	buf[size] = 0;
 
-	data = COM_Parse (buf);
-	if (data && com_token[0] == '{')
+	data = buf;
+	while ((data = COM_Parse (data)) != NULL && com_token[0] == '{')
 	{
 		while ((data = COM_Parse (data)) != NULL && com_token[0] != '}')
 		{
@@ -1659,16 +1665,34 @@ void COM_MapTitle (char *map, char *out, int outsize)
 			key[sizeof(key) - 1] = 0;
 			if ((data = COM_Parse (data)) == NULL)
 				break;
-			if (Q_strcasecmp (key, "message"))
+
+			if (entity > 0 && !Q_strcasecmp (key, "map"))
+			{
+			// an exit; lower case, as COM_ListMaps names them
+				for (src = com_token ; *src ; src++)
+					if (*src >= 'A' && *src <= 'Z')
+						*src += 'a' - 'A';
+				if (!com_token[0] || strlen (com_token) >= MAX_QPATH)
+					continue;
+				for (i = 0 ; i < numexits ; i++)
+					if (!Q_strcmp (exits[i], com_token))
+						break;
+				if (i == numexits && numexits < maxexits)
+					strcpy (exits[numexits++], com_token);
+				continue;
+			}
+
+			if (entity > 0 || Q_strcasecmp (key, "message"))
 				continue;
 
-		// one line: the map's own line breaks, "\n" as the entity text has
-		// them, become spaces, and runs of spaces one
+		// worldspawn's message, on one line: the map's own line breaks,
+		// "\\n" as the entity text has them, become spaces, and runs of
+		// spaces one
 			src = com_token;
 			if (*src == '$')		// the re-release's, in its own language
 				src = (char *)LOC_GetString (src);
-			dst = out;
-			for (i = 0 ; *src && i < outsize - 1 ; src++)
+			dst = title;
+			for (i = 0 ; *src && i < titlesize - 1 ; src++)
 			{
 				char	c = *src;
 
@@ -1690,11 +1714,14 @@ void COM_MapTitle (char *map, char *out, int outsize)
 				i--;
 			}
 			*dst = 0;
-			break;
 		}
+		if (!data)
+			break;
+		entity++;
 	}
 
 	free (buf);
+	return numexits;
 }
 
 /*

@@ -176,7 +176,8 @@ int COM_OpenFile (char *filename, int *hndl);
 int COM_FOpenFile (char *filename, FILE **file);
 void COM_ForEachFile (char *filename, void (*fn) (char *data, char *where));
 int COM_ListMaps (char out[][MAX_QPATH], int max, qboolean gameonly);
-void COM_MapTitle (char *map, char *out, int outsize);
+int COM_MapInfo (char *map, char *title, int titlesize,
+				 char exits[][MAX_QPATH], int maxexits);
 
 // localize.c: the re-release's "$key" message strings
 void LOC_Init (void);

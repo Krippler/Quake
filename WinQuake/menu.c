@@ -2914,8 +2914,9 @@ void M_Game_Key (int k)
 
 //
 // Any map, straight from the Single Player menu: every one on the search path,
-// grouped into the episodes their names put them in, each with the title it
-// gives itself. Picking one starts it as "map" does, at the skill on the first
+// in the order they are played (M_OrderMaps), grouped into the episodes their
+// names put them in where they have such names, each with the title it gives
+// itself. Picking one starts it as "map" does, at the skill on the first
 // row, with a fresh player -- what a new game is, started somewhere else.
 //
 // Built each time the menu opens, so maps dropped into the game directory
@@ -2936,7 +2937,15 @@ typedef struct
 	char	prefix[16];		// "e" of e1m2; "" for a map not in an episode
 	int		episode, level;	// 1 and 2 of e1m2
 	int		group;			// episodes first, then the rest, then deathmatch
+	int		order;			// where it comes in play (M_OrderMaps)
 } menumap_t;
+
+#define	MAX_MAP_EXITS	16
+
+// each map's exits, as indexes into m_maplist before it is sorted
+static int	m_mapexits[MAX_MENU_MAPS][MAX_MAP_EXITS];
+static int	m_mapnumexits[MAX_MENU_MAPS];
+static int	m_mapnextorder;
 
 enum {mr_skill, mr_heading, mr_map, mr_note};
 
@@ -2991,6 +3000,119 @@ static qboolean M_ParseMapName (menumap_t *m)
 	return *p == 0 && n > 0;
 }
 
+/*
+================
+M_NameCompare
+
+Names as a person orders them: a run of digits by its number, so that map2
+comes before map10.
+================
+*/
+static int M_NameCompare (const char *a, const char *b)
+{
+	while (*a && *b)
+	{
+		if (*a >= '0' && *a <= '9' && *b >= '0' && *b <= '9')
+		{
+			long	x = 0, y = 0;
+
+			while (*a >= '0' && *a <= '9')
+				x = x * 10 + *a++ - '0';
+			while (*b >= '0' && *b <= '9')
+				y = y * 10 + *b++ - '0';
+			if (x != y)
+				return x < y ? -1 : 1;
+			continue;
+		}
+		if (*a != *b)
+			return (unsigned char)*a - (unsigned char)*b;
+		a++;
+		b++;
+	}
+	return (unsigned char)*a - (unsigned char)*b;
+}
+
+/*
+================
+M_OrderMaps
+
+The order the maps are played in, from their exits: each map's
+trigger_changelevels name the next. Walked from "start", where New Game
+begins, depth first, so an episode's levels come one after another; then from
+each map nothing leads to, for a pack with no start map, in name order; then
+whatever is left.
+
+A secret level is an exit that leads back to another of the same map's exits
+-- e1m3 goes to e1m4 and to e1m8, and e1m8 goes to e1m4 -- and is taken after
+the way on, so it comes after the run of levels it is a detour from rather
+than in the middle of it.
+================
+*/
+static qboolean M_IsDetour (int from, int to)
+{
+	int		i, j;
+
+	for (i = 0 ; i < m_mapnumexits[to] ; i++)
+	{
+		if (m_mapexits[to][i] == to || m_mapexits[to][i] == from)
+			continue;
+		for (j = 0 ; j < m_mapnumexits[from] ; j++)
+			if (m_mapexits[from][j] == m_mapexits[to][i])
+				return true;
+	}
+	return false;
+}
+
+static void M_VisitMap (int i)
+{
+	int		k, pass, e;
+
+	if (m_maplist[i].order >= 0)
+		return;
+	m_maplist[i].order = m_mapnextorder++;
+	for (pass = 0 ; pass < 2 ; pass++)
+		for (k = 0 ; k < m_mapnumexits[i] ; k++)
+		{
+			e = m_mapexits[i][k];
+			if (M_IsDetour (i, e) == pass)
+				M_VisitMap (e);
+		}
+}
+
+static int M_CompareMapNames (const void *a, const void *b)
+{
+	return M_NameCompare (m_maplist[*(const int *)a].name,
+						  m_maplist[*(const int *)b].name);
+}
+
+static void M_OrderMaps (void)
+{
+	static int	byname[MAX_MENU_MAPS];
+	static char	reached[MAX_MENU_MAPS];
+	int			i, k;
+
+	memset (reached, 0, sizeof(reached));
+	for (i = 0 ; i < m_nummaps ; i++)
+	{
+		m_maplist[i].order = -1;
+		byname[i] = i;
+		for (k = 0 ; k < m_mapnumexits[i] ; k++)
+			if (m_mapexits[i][k] != i)
+				reached[m_mapexits[i][k]] = true;
+	}
+	qsort (byname, m_nummaps, sizeof(int), M_CompareMapNames);
+
+	m_mapnextorder = 0;
+	for (i = 0 ; i < m_nummaps ; i++)
+		if (!Q_strcmp (m_maplist[i].name, "start"))
+			M_VisitMap (i);
+	for (i = 0 ; i < m_nummaps ; i++)
+		if (!reached[byname[i]])
+			M_VisitMap (byname[i]);
+	for (i = 0 ; i < m_nummaps ; i++)
+		M_VisitMap (byname[i]);
+}
+
 static int M_CompareMaps (const void *a, const void *b)
 {
 	const menumap_t	*x = a, *y = b;
@@ -3004,10 +3126,8 @@ static int M_CompareMaps (const void *a, const void *b)
 			return c;
 		if (x->episode != y->episode)
 			return x->episode - y->episode;
-		if (x->level != y->level)
-			return x->level - y->level;
 	}
-	return Q_strcmp ((char *)x->name, (char *)y->name);
+	return x->order - y->order;
 }
 
 static void M_AddMapRow (int type, int map, char *text)
@@ -3027,8 +3147,9 @@ static void M_AddMapRow (int type, int map, char *text)
 static void M_BuildMapList (void)
 {
 	static char	names[MAX_MENU_MAPS][MAX_QPATH];
+	char		exits[MAX_MAP_EXITS][MAX_QPATH];
 	menumap_t	*m, *prev;
-	int			i, isid1;
+	int			i, j, k, n, isid1;
 	char		*p;
 
 	if (!m_maplist)
@@ -3044,10 +3165,23 @@ static void M_BuildMapList (void)
 	if (m_maps_borrowed)
 		m_nummaps = COM_ListMaps (names, MAX_MENU_MAPS, false);
 	for (i = 0 ; i < m_nummaps ; i++)
+		strcpy (m_maplist[i].name, names[i]);
+	for (i = 0 ; i < m_nummaps ; i++)
 	{
 		m = &m_maplist[i];
-		strcpy (m->name, names[i]);
-		COM_MapTitle (m->name, m->title, sizeof(m->title));
+		n = COM_MapInfo (m->name, m->title, sizeof(m->title), exits,
+						 MAX_MAP_EXITS);
+
+	// its exits that are maps of this list
+		m_mapnumexits[i] = 0;
+		for (k = 0 ; k < n ; k++)
+			for (j = 0 ; j < m_nummaps ; j++)
+				if (!Q_strcmp (m_maplist[j].name, exits[k]))
+				{
+					m_mapexits[i][m_mapnumexits[i]++] = j;
+					break;
+				}
+
 		if (M_ParseMapName (m))
 			m->group = 0;
 		else
@@ -3058,6 +3192,7 @@ static void M_BuildMapList (void)
 						&& m->name[2] <= '9') ? 2 : 1;
 		}
 	}
+	M_OrderMaps ();
 	qsort (m_maplist, m_nummaps, sizeof(menumap_t), M_CompareMaps);
 
 	p = strrchr (com_gamedir, '/');

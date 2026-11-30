@@ -755,16 +755,26 @@ void Host_Loadgame_f (void)
 	}
 
 // load the edicts out of the savegame file
+//
+// Each is read up to the brace that closes it. id's stopped at the first '}'
+// it met, even inside a quoted value, so a message with a brace in it ended
+// its entity there and the load died a line later on "First token isn't a
+// brace". Braces inside quotes are text.
+//
 	entnum = -1;		// -1 is the globals
 	while (!feof(f))
 	{
+		qboolean	inquote = false;
+
 		for (i=0 ; i<sizeof(str)-1 ; i++)
 		{
 			r = fgetc (f);
 			if (r == EOF || !r)
 				break;
 			str[i] = r;
-			if (r == '}')
+			if (r == '"')
+				inquote = !inquote;
+			else if (r == '}' && !inquote)
 			{
 				i++;
 				break;

@@ -5,6 +5,24 @@ top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on the default branch publishes that version, `## [Unreleased]` publishes only
 `edge`.
 
+## [Unreleased]
+
+### Changed
+
+- **Single Player → Maps lists maps in the order they are played.** It
+  follows each map's exits from `start`, where New Game begins. A pack whose
+  maps aren't named `e1m1` and so on (MG3's, most mods') came out in
+  alphabetical order before. A secret level comes after the run of levels it
+  is a detour from. A mod with no start map is followed from the maps nothing
+  leads to, and maps no exit reaches come last.
+
+### Fixed
+
+- **A save could fail to load if any text in it had a `}` in it.** The loader
+  took the first `}` it met as the end of an entity, even inside a quoted
+  message, and stopped with "First token isn't a brace". Braces inside quotes
+  are now read as text.
+
 ## [1.22.0] — 2026-11-29
 
 ### Fixed
